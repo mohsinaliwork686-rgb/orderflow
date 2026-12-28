@@ -65,7 +65,7 @@ public static class OutboxModel
             message.Property(m => m.Body).HasColumnType("jsonb");
 
             // What the worker asks for on every pass. Sent messages drop out of it, so it stays small.
-            message.HasIndex(m => m.Sequence, "ix_outbox_messages_unsent").HasFilter("sent_at IS NULL");
+            message.HasIndex(m => m.Sequence).HasFilter("sent_at IS NULL").HasDatabaseName("ix_outbox_messages_unsent");
         });
         return model;
     }
