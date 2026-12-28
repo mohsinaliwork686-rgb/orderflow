@@ -1,0 +1,62 @@
+# Everything, on one machine: docker compose up, then http://localhost:5090/products
+# Start again from nothing with: docker compose down --volumes
+
+name: orderflow
+
+services:
+  orders:
+    build:
+      context: .
+      target: orders
+    depends_on:
+      # Not on the broker: an order can be taken while it is down, and the outbox sends the message later.
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Orders: "Host=postgres;Database=orders;Username=orderflow;Password=orderflow"
+      ConnectionStrings__ServiceBus: "Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+      Database__MigrateOnStartup: "true"
+    ports:
+      - "5090:8080"
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: orderflow
+      POSTGRES_PASSWORD: orderflow
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderflow"]
+      interval: 2s
+      retries: 30
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+  # Microsoft's Service Bus emulator, for development and tests only. It needs a SQL Server of its own, and it
+  # forgets every message when it restarts. ACCEPT_EULA accepts Microsoft's licence terms for both.
+  servicebus:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1
+    depends_on:
+      servicebus-sql:
+        condition: service_healthy
+    environment:
+      ACCEPT_EULA: "Y"
+      SQL_SERVER: servicebus-sql
+      MSSQL_SA_PASSWORD: "Emulator-only-1"
+      SQL_WAIT_INTERVAL: "0"
+    volumes:
+      - ./servicebus/config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro
+
+  # Only the emulator can reach it: no port is opened, and nothing of ours is stored in it.
+  servicebus-sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Emulator-only-1"
+      MSSQL_MEMORY_LIMIT_MB: "1024"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 3s
+      retries: 40
+
+volumes:
+  postgres:
