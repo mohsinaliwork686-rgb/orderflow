@@ -1,0 +1,201 @@
+# Implementation plan — orderflow
+
+> Written Monday 28 December 2026, before any code. Four days of work, shipping Thursday 31 December. What changed and
+> why is added at the end of each day, in section 11.
+
+## 1. Problem
+
+A shop takes an order. Then the payment has to be taken and the stock put aside, by two other services. The simple way
+is to save the order and call the other two over HTTP. That works until something falls over halfway:
+
+- The order is saved, then the process dies before it tells anyone. The customer has an order nobody will ever process.
+- Payments takes the money, then dies before it says so. Someone tries again, and the customer pays twice.
+- Stock is down for two minutes, and every order placed in those two minutes fails, though nothing was wrong with them.
+
+`orderflow` is a small order backend where none of these lose or double an order. Three services talk through messages:
+an order goes in once, gets processed once, and waits its turn when something is down. The claim is measured, not just
+made: a test places orders while it kills the services at random, then counts what was lost and what was doubled.
+
+## 2. Non-goals
+
+- **Not a framework.** MassTransit, Wolverine and NServiceBus do this for real systems, with far more in them. The parts
+  are written out here because the point is to show how they work.
+- **Not a full shop.** No customers, sign-in, addresses, tax or shipping. A dozen products, one currency, amounts in cents.
+- **No real payment provider.** A fake one, with its own ledger, that behaves like a real one where it matters: it's
+  outside our database, and it accepts an idempotency key.
+- **No promise that a message arrives once.** No broker can promise that when a worker can die at any moment. The promise
+  is that a message arriving twice changes nothing the second time.
+- **No promise about order.** A message can overtake another one, so every service has to cope with that.
+- **No always-on live demo.** It runs with `docker compose up`.
+- **Nothing from work:** no code, no names, no designs.
+
+## 3. What it does
+
+```http
+POST /orders
+Idempotency-Key: 6f1c0f0e-basket-81
+{ "lines": [ { "sku": "MUG-BLUE", "quantity": 2 }, { "sku": "TEA-GREEN", "quantity": 1 } ] }
+
+202 Accepted
+Location: /orders/019b6500-...
+{ "id": "019b6500-...", "status": "pending", "totalCents": 3150, ... }
+```
+
+`202`, not `201`, because the answer means "we have your order and won't lose it", not "it's done". `GET /orders/{id}`
+then shows it move to `confirmed`, or to `cancelled` with the reason.
+
+```
+                 topic: orders                      topic: payments
+             ┌─ order.placed ───► Payments ─── payment.taken / payment.declined ──┐
+ POST ► Orders                                                                    ├──► Orders
+             └─ order.placed ───► Stock ────── stock.reserved / stock.rejected ───┘
+                                                    topic: stock
+
+ Both said yes:  the order is confirmed.
+ One said no:    the order is cancelled, and order.cancelled tells the other to give the money or the stock back.
+```
+
+Each service has its own database, and none reads another's. What they share is the messages.
+
+## 4. The two questions the roadmap left for Monday
+
+### 4a. The emulator or RabbitMQ?
+
+**Microsoft's Service Bus emulator.** I tried it on this 2014 Intel Mac before writing this. It was ready 38 seconds after
+`docker compose up`, using about 125 MB, and 840 MB more for the SQL Server it needs. Topics gave each subscription its own
+copy, a message given back five times went to the dead-letter queue, and 100 messages went out in 21 ms as one batch, or
+826 ms one at a time. So the code that runs locally is the code that runs on Azure, and RabbitMQ would add a second
+broker to support for nothing.
+
+Two of its limits shape the design:
+
+- **It forgets everything when it restarts.** So the crash test kills the services, and never the broker. Keeping messages
+  through a broker crash is Azure's promise, and I can't test it with the emulator.
+- **Ten connections at once** by default. Each service process uses one, so a few copies of each service fit.
+
+### 4b. What does it cost?
+
+**Nothing to build, test or run.** Everything runs in Docker and in GitHub Actions.
+
+On Azure, topics need Service Bus Standard: $0.0134 an hour in West Europe, or $10 for a whole month (Azure's price list,
+28 December 2026). Basic is cheaper but has queues only. Container Apps has a free monthly allowance, and the smallest
+PostgreSQL server is $0.02 an hour. So the Azure version goes up for a few hours to prove that the files in `infra/`
+work, and one command deletes it.
+
+## 5. How nothing gets lost: the outbox
+
+Saving the order and sending the message are two systems, and a crash can come between them. Whichever goes first, one
+can happen without the other. So Orders doesn't send anything while it handles the request. It writes the order **and** the
+message into its own database, in one transaction: both are saved, or neither is. A background worker then sends what is
+in the outbox and marks it sent.
+
+**Several copies of the service can send at once.** A worker takes a batch with `FOR UPDATE SKIP LOCKED`, so the rows it
+holds are passed over by the others, not waited for.
+
+**The transaction stays open while the batch is sent.** In `hookline` I did the opposite and used a lease, because an HTTP
+call to a stranger's server can hang for a long time. Here it's one call to a broker, which takes milliseconds. In return,
+a worker that dies lets go of its rows at once, because PostgreSQL rolls back when the connection drops. With a lease,
+those messages would wait until it ran out.
+
+**It can still send a message twice:** the broker has the batch, and the worker dies before it marks the rows. That is the
+right way round. A second copy can be recognised by its id; a message that was never sent can't be recognised by anyone.
+
+**No waiting for the next poll.** The worker looks every second, but a new order also wakes it at once. Polling alone would
+add half a second on average, at every step.
+
+## 6. How nothing gets doubled
+
+There are three places where one order can turn into two:
+
+| Where | What happens | What stops it |
+|---|---|---|
+| The shop's page | The answer gets lost, so the browser sends the order again | `Idempotency-Key`: the same key gives back the first order |
+| The broker | The worker finishes but dies before saying so, so the message comes again | An inbox: the message's id is saved in the same transaction as its effect |
+| The payment provider | The money is taken, then the worker dies before saving that | The order's id goes to the provider as its idempotency key |
+
+**The key is required.** Without one, there's no way to tell a retry from a second order, and guessing is how people get
+charged twice. The same key with a different basket is refused with `422`, because one of the two must be a mistake.
+
+**The provider is the hard one.** Taking money is not part of our database transaction and can't be rolled back. So the
+fake provider writes to its own ledger, on its own connection, and the crash test counts the charges there and not in our
+own table.
+
+## 7. When things go wrong
+
+- **A failure that passes** (a lost connection, a deadlock): the message goes back and is tried again, five times.
+- **A message that always fails** goes to the dead-letter queue with the reason. A small page lists those, shows the message
+  and why it failed, and sends it again.
+- **A "no" is not a failure.** A declined card or an empty shelf is an answer: the message was handled, and the result is
+  `payment.declined` or `stock.rejected`.
+- **`order.cancelled` can overtake `order.placed`.** Stock says no and the order is cancelled while Payments is still down.
+  Payments must then not take the money when it finally reads `order.placed`. So it remembers cancelled orders, even ones
+  it has never heard of.
+- **Stock takes all lines or none,** always locking products in the same sequence, so two orders can't block each other.
+
+## 8. The result to measure
+
+`chaos/` places orders at a steady rate while it kills a random service (`docker kill`, no chance to clean up) every
+few seconds, then waits for things to settle and reads the databases and the provider's ledger:
+
+- **Lost:** orders that got a `202` but never reached `confirmed` or `cancelled`. Target: 0.
+- **Doubled:** orders charged twice, stock taken twice, or two orders for one key. Target: 0.
+- **Wrong:** cancelled orders that kept the money or the stock, or stock that doesn't add up. Target: 0.
+- **Time from order to answer,** with nothing being killed: median and 95th percentile.
+
+**A test that can't fail proves nothing.** So the same run is done with the inbox and the provider's key switched off. It
+must find doubled orders, or the zero above means only that the test isn't looking.
+
+## 9. Layout and stack
+
+| Part | Job |
+|---|---|
+| `src/Orderflow.Messaging` | The messages, the outbox and its worker, the inbox, sending to and reading from Service Bus |
+| `src/Orderflow.Orders` | The API, the orders and their status |
+| `src/Orderflow.Payments` | Takes and refunds money through the fake provider |
+| `src/Orderflow.Stock` | Reserves and releases stock |
+| `src/Orderflow.DeadLetters` | The page for failed messages |
+| `chaos/` | Places orders, kills services, counts |
+| `infra/` | Bicep for every Azure resource |
+| `tests/` | One project per service, plus one that talks to the real emulator |
+
+.NET 10, ASP.NET Core minimal APIs, EF Core on PostgreSQL 17, `Azure.Messaging.ServiceBus`, OpenTelemetry with Jaeger,
+Bicep, GitHub Actions, Azure Container Apps. Tests use xUnit v3 and Testcontainers: a real PostgreSQL and the real
+emulator, no mocked database and no in-memory one, because locks and transactions are what is being tested.
+
+## 10. Build order and tests
+
+**Monday: orders and the outbox**
+- An order and its message are saved together or not at all, with the database made to refuse either one.
+- The same key gives back the same order, also when 20 requests arrive at once. A different basket gets `422`.
+- Prices come from the catalogue, never from the request, and stay as they were when the order was placed.
+- Two workers never send the same row at the same time; a worker that dies lets go of its rows at once; a failed send is
+  tried again; messages go out in the sequence they were saved.
+- On the real emulator: both subscriptions get their copy, with the id, type and order id on it.
+
+**Tuesday: payments, stock and failed messages**
+- A message delivered twice changes nothing the second time.
+- The provider charged and the worker died before saving: the retry finds the same charge.
+- Stock takes all or nothing; many orders for the last item sell it once.
+- The order is confirmed when both say yes, in either sequence, and cancelled when one says no, with the other side undone.
+- `order.cancelled` before `order.placed` takes no money and no stock.
+- A message that always fails is dead-lettered after five tries, shows on the page, and works when sent again after a fix.
+
+**Wednesday: the crash test and tracing**
+- The chaos run and its control run, with the numbers saved in `docs/`.
+- One order followed through all three services in one trace, across the outbox.
+
+**Thursday: Azure and publishing**
+- Bicep for everything, built in CI; a workflow that deploys without a stored password (OIDC).
+- The README with the measured result.
+
+### Done means
+
+- [ ] Zero lost, zero doubled and zero wrong in the crash test, and a control run that does find doubled orders
+- [ ] `docker compose up` runs everything on a clean machine
+- [ ] CI green: formatting, build, every test, the emulator tests, the images
+- [ ] `bicep build` passes in CI
+- [ ] README with the problem, a real result, how to run it, and the non-goals
+
+## 11. What changed, day by day
+
+*Nothing yet.*
