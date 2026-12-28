@@ -198,4 +198,19 @@ emulator, no mocked database and no in-memory one, because locks and transaction
 
 ## 11. What changed, day by day
 
-*Nothing yet.*
+**Monday 28 December.** The orders service, the outbox and the emulator setup are done, and everything on Monday's list is
+tested.
+
+- **The emulator slows a sender down, as Azure does.** My first test sent 602 messages at once, and some seemed to be
+  missing. None were. After about 1,000 operations in a second, the emulator answers "being throttled, wait 10 seconds",
+  and the messages came after the wait. Azure's Standard tier has a similar limit: 1,000 credits a second. By
+  [its rules](https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-throttling), one order here costs
+  about 14: 6 for `order.placed`, which goes to two services, and 4 for each answer. So the ceiling is about 70 orders a
+  second, and Wednesday's test has to stay well below it, or it measures the throttling.
+- **An order can be taken with no broker at all.** In Docker I placed 21 orders with only the service and its database
+  running. All 21 were accepted, and all 21 messages went out by themselves once the broker was started.
+- **I broke the code on purpose in 13 ways to see whether the tests notice.** They caught 12. With the wake-up disabled, the
+  test for it still passed, because the worker's first look happened to find the message. That test now proves the worker
+  has had its look before it saves the next message, and all 13 are caught.
+- **One message the broker can never accept would block the ones behind it,** because the outbox keeps its sequence. Orders
+  can't write such a message (50 lines at most, so a few KB against a limit of 256), so I left it at that.
