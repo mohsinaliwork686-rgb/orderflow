@@ -38,11 +38,16 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres)
         using var worker = Worker(database, new OutboxOptions { PollInterval = TimeSpan.FromMinutes(10) });
         await worker.StartAsync(Cancel);
 
-        var saved = await database.SaveMessagesAsync(1);
+        // The first message shows that the worker has had its look, so only a wake-up can make it look again.
+        var first = await database.SaveMessagesAsync(1);
+        _signal.Wake();
+        await UntilAsync(() => _broker.Received.Count == 1);
+
+        var second = await database.SaveMessagesAsync(1);
         _signal.Wake();
 
-        await UntilAsync(() => _broker.Received.Count == 1);
-        Assert.Equal(saved, _broker.Received);
+        await UntilAsync(() => _broker.Received.Count == 2);
+        Assert.Equal([.. first, .. second], _broker.Received);
         await worker.StopAsync(Cancel);
     }
 
@@ -108,9 +113,11 @@ public sealed class OutboxWorkerTests(PostgresFixture postgres)
             _signal.Wake();
         }
 
-        await _signal.WaitAsync(TimeSpan.FromSeconds(5), Cancel);
-
         var waited = Stopwatch.StartNew();
+        await _signal.WaitAsync(TimeSpan.FromSeconds(30), Cancel);
+        Assert.True(waited.Elapsed < TimeSpan.FromSeconds(10), "The wake-up didn't end the wait.");
+
+        waited.Restart();
         await _signal.WaitAsync(TimeSpan.FromMilliseconds(100), Cancel);
         Assert.True(waited.Elapsed >= TimeSpan.FromMilliseconds(80));
     }
