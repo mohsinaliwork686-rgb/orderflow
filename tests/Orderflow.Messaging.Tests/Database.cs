@@ -1,36 +1,25 @@
 using Microsoft.EntityFrameworkCore;
 
-using Npgsql;
-
 using Orderflow.Messaging.Contracts;
 using Orderflow.Messaging.Outbox;
+using Orderflow.Testing;
 
-using Testcontainers.PostgreSql;
-
-[assembly: AssemblyFixture(typeof(Orderflow.Messaging.Tests.PostgresFixture))]
+[assembly: AssemblyFixture(typeof(PostgresFixture))]
 
 namespace Orderflow.Messaging.Tests;
 
-/// <summary>One real PostgreSQL for the whole run, with a new empty database for each test.</summary>
-public sealed class PostgresFixture : IAsyncLifetime
+public static class DatabaseSetup
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
-
-    public async ValueTask InitializeAsync() => await _postgres.StartAsync();
-
-    public async ValueTask DisposeAsync() => await _postgres.DisposeAsync();
-
-    public async Task<Contexts> NewDatabaseAsync()
+    /// <summary>A new empty database, with only an outbox in it.</summary>
+    public static async Task<Contexts> NewDatabaseAsync(this PostgresFixture postgres)
     {
-        var name = "test_" + Guid.NewGuid().ToString("N");
-        var contexts = new Contexts(new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = name }.ConnectionString);
+        var contexts = new Contexts(postgres.NewDatabase());
         await using var db = contexts.CreateDbContext();
         await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
         return contexts;
     }
 }
 
-/// <summary>The smallest service there can be: an outbox and nothing else.</summary>
 public sealed class OutboxOnlyContext(DbContextOptions<OutboxOnlyContext> options) : DbContext(options), IOutboxContext
 {
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();

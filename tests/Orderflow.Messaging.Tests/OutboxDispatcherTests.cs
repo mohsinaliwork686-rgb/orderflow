@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
 using Orderflow.Messaging.Outbox;
+using Orderflow.Testing;
 
 namespace Orderflow.Messaging.Tests;
 

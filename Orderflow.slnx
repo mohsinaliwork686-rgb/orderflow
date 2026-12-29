@@ -7,5 +7,6 @@
     <Project Path="tests/Orderflow.Broker.Tests/Orderflow.Broker.Tests.csproj" />
     <Project Path="tests/Orderflow.Messaging.Tests/Orderflow.Messaging.Tests.csproj" />
     <Project Path="tests/Orderflow.Orders.Tests/Orderflow.Orders.Tests.csproj" />
+    <Project Path="tests/Orderflow.Testing/Orderflow.Testing.csproj" />
   </Folder>
 </Solution>

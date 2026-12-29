@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 using Orderflow.Messaging.Outbox;
+using Orderflow.Testing;
 
 namespace Orderflow.Messaging.Tests;
 

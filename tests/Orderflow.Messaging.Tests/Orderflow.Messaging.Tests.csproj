@@ -10,14 +10,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="EFCore.NamingConventions" />
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
-    <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Orderflow.Messaging\Orderflow.Messaging.csproj" />
+    <ProjectReference Include="..\Orderflow.Testing\Orderflow.Testing.csproj" />
   </ItemGroup>
 
 </Project>
