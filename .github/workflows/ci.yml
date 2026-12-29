@@ -22,6 +22,8 @@ jobs:
       - run: dotnet build Orderflow.slnx --configuration Release --no-restore
       - run: dotnet test --project tests/Orderflow.Messaging.Tests --configuration Release --no-build
       - run: dotnet test --project tests/Orderflow.Orders.Tests --configuration Release --no-build
+      - run: dotnet test --project tests/Orderflow.Payments.Tests --configuration Release --no-build
+      - run: dotnet test --project tests/Orderflow.Stock.Tests --configuration Release --no-build
 
   broker:
     name: test on the service bus emulator
@@ -33,9 +35,12 @@ jobs:
           global-json-file: global.json
       - run: dotnet test --project tests/Orderflow.Broker.Tests --configuration Release
 
-  images:
-    name: build the images
+  compose:
+    name: run it all and place three orders
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: docker compose build
+      - run: docker compose up --build --detach
+      - run: scripts/three-orders.sh
+      - run: docker compose logs orders payments stock dead-letters servicebus
+        if: failure()

@@ -3,21 +3,60 @@
 
 name: orderflow
 
+x-service: &service
+  # Not waiting for the broker: an order can be taken while it is down, and the outbox sends the message later.
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+x-settings: &settings
+  ConnectionStrings__ServiceBus: "Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+  Database__MigrateOnStartup: "true"
+
 services:
   orders:
+    <<: *service
     build:
       context: .
       target: orders
-    depends_on:
-      # Not on the broker: an order can be taken while it is down, and the outbox sends the message later.
-      postgres:
-        condition: service_healthy
     environment:
+      <<: *settings
       ConnectionStrings__Orders: "Host=postgres;Database=orders;Username=orderflow;Password=orderflow"
-      ConnectionStrings__ServiceBus: "Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
-      Database__MigrateOnStartup: "true"
     ports:
       - "5090:8080"
+
+  payments:
+    <<: *service
+    build:
+      context: .
+      target: payments
+    environment:
+      <<: *settings
+      ConnectionStrings__Payments: "Host=postgres;Database=payments;Username=orderflow;Password=orderflow"
+      ConnectionStrings__Provider: "Host=postgres;Database=payment_provider;Username=orderflow;Password=orderflow"
+    ports:
+      - "5092:8080"
+
+  stock:
+    <<: *service
+    build:
+      context: .
+      target: stock
+    environment:
+      <<: *settings
+      ConnectionStrings__Stock: "Host=postgres;Database=stock;Username=orderflow;Password=orderflow"
+    ports:
+      - "5093:8080"
+
+  # The page with the failed messages. It has no sign-in, so it is only open to this machine.
+  dead-letters:
+    build:
+      context: .
+      target: dead-letters
+    environment:
+      <<: *settings
+    ports:
+      - "127.0.0.1:5091:8080"
 
   postgres:
     image: postgres:17-alpine
