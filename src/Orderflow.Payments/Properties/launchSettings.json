@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "payments": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5092",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

@@ -2,11 +2,13 @@
   <Folder Name="/src/">
     <Project Path="src/Orderflow.Messaging/Orderflow.Messaging.csproj" />
     <Project Path="src/Orderflow.Orders/Orderflow.Orders.csproj" />
+    <Project Path="src/Orderflow.Payments/Orderflow.Payments.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Orderflow.Broker.Tests/Orderflow.Broker.Tests.csproj" />
     <Project Path="tests/Orderflow.Messaging.Tests/Orderflow.Messaging.Tests.csproj" />
     <Project Path="tests/Orderflow.Orders.Tests/Orderflow.Orders.Tests.csproj" />
+    <Project Path="tests/Orderflow.Payments.Tests/Orderflow.Payments.Tests.csproj" />
     <Project Path="tests/Orderflow.Testing/Orderflow.Testing.csproj" />
   </Folder>
 </Solution>
