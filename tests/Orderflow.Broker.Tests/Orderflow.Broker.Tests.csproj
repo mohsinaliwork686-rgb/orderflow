@@ -10,6 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Testcontainers.ServiceBus" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
@@ -19,7 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Orderflow.Messaging\Orderflow.Messaging.csproj" />
+    <ProjectReference Include="..\..\src\Orderflow.DeadLetters\Orderflow.DeadLetters.csproj" />
+    <ProjectReference Include="..\Orderflow.Testing\Orderflow.Testing.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Orderflow.DeadLetters/Orderflow.DeadLetters.csproj" />
     <Project Path="src/Orderflow.Messaging/Orderflow.Messaging.csproj" />
     <Project Path="src/Orderflow.Orders/Orderflow.Orders.csproj" />
     <Project Path="src/Orderflow.Payments/Orderflow.Payments.csproj" />

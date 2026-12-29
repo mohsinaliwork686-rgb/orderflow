@@ -18,7 +18,7 @@
                   "DefaultMessageTimeToLive": "PT1H",
                   "DeadLetteringOnMessageExpiration": true,
                   "LockDuration": "PT30S",
-                  "MaxDeliveryCount": 5
+                  "MaxDeliveryCount": 10
                 }
               },
               {
@@ -27,7 +27,43 @@
                   "DefaultMessageTimeToLive": "PT1H",
                   "DeadLetteringOnMessageExpiration": true,
                   "LockDuration": "PT30S",
-                  "MaxDeliveryCount": 5
+                  "MaxDeliveryCount": 10
+                }
+              }
+            ]
+          },
+          {
+            "Name": "payments",
+            "Properties": {
+              "DefaultMessageTimeToLive": "PT1H",
+              "RequiresDuplicateDetection": false
+            },
+            "Subscriptions": [
+              {
+                "Name": "orders",
+                "Properties": {
+                  "DefaultMessageTimeToLive": "PT1H",
+                  "DeadLetteringOnMessageExpiration": true,
+                  "LockDuration": "PT30S",
+                  "MaxDeliveryCount": 10
+                }
+              }
+            ]
+          },
+          {
+            "Name": "stock",
+            "Properties": {
+              "DefaultMessageTimeToLive": "PT1H",
+              "RequiresDuplicateDetection": false
+            },
+            "Subscriptions": [
+              {
+                "Name": "orders",
+                "Properties": {
+                  "DefaultMessageTimeToLive": "PT1H",
+                  "DeadLetteringOnMessageExpiration": true,
+                  "LockDuration": "PT30S",
+                  "MaxDeliveryCount": 10
                 }
               }
             ]

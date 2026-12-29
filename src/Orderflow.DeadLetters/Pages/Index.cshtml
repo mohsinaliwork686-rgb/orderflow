@@ -1,0 +1,66 @@
+@page
+@model IndexModel
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Failed messages (@Model.Messages.Sum(queue => queue.Count())) · orderflow</title>
+    <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+    <main>
+        <h1>Failed messages</h1>
+        <p>A service tried these and gave up. Fix the cause first, then send them again. Nothing is done twice: a service
+        that has already handled a message drops the copy.</p>
+        @if (Model.Notice is { } notice)
+        {
+            <p class="notice" role="status">@notice</p>
+        }
+        @if (Model.Unreachable is { } error)
+        {
+            <p class="notice error" role="alert">The broker can't be reached, so nobody knows. @error</p>
+        }
+        else if (Model.Messages.Count == 0)
+        {
+            <p class="empty">None. Every message was handled.</p>
+        }
+        @foreach (var queue in Model.Messages)
+        {
+            <section>
+                <header>
+                    <h2>@queue.Key.Service <small>reading from @queue.Key.Topic</small></h2>
+                    <form method="post">
+                        <input type="hidden" name="topic" value="@queue.Key.Topic">
+                        <input type="hidden" name="service" value="@queue.Key.Service">
+                        <button>Send all again</button>
+                    </form>
+                </header>
+                @foreach (var message in queue)
+                {
+                    <article>
+                        <header>
+                            <h3>@message.Type</h3>
+                            <form method="post">
+                                <input type="hidden" name="topic" value="@queue.Key.Topic">
+                                <input type="hidden" name="service" value="@queue.Key.Service">
+                                <input type="hidden" name="number" value="@message.Number">
+                                <button aria-label="Send @message.Type for order @message.OrderId again">Send again</button>
+                            </form>
+                        </header>
+                        <p class="error"><strong>@message.Reason</strong> @message.Error</p>
+                        <dl>
+                            <dt>Order</dt><dd><code>@message.OrderId</code></dd>
+                            <dt>Sent</dt><dd><time datetime="@message.SentAt.ToString("O")">@message.SentAt.ToString("yyyy-MM-dd HH:mm:ss") UTC</time></dd>
+                        </dl>
+                        <details>
+                            <summary>Message</summary>
+                            <pre>@IndexModel.Readable(message.Body)</pre>
+                        </details>
+                    </article>
+                }
+            </section>
+        }
+    </main>
+</body>
+</html>
