@@ -36,7 +36,7 @@ public sealed class OutboxMessage
             Topic = TMessage.Topic,
             Type = TMessage.Type,
             OrderId = message.OrderId,
-            Body = JsonSerializer.Serialize(message, JsonSerializerOptions.Web),
+            Body = JsonSerializer.Serialize(message, MessageJson.Options),
             CreatedAt = now,
         };
 
