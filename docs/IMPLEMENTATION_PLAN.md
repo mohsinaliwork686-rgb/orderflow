@@ -214,3 +214,27 @@ tested.
   has had its look before it saves the next message, and all 13 are caught.
 - **One message the broker can never accept would block the ones behind it,** because the outbox keeps its sequence. Orders
   can't write such a message (50 lines at most, so a few KB against a limit of 256), so I left it at that.
+
+**Tuesday 29 December.** Payments, stock, the inbox and the page for failed messages are done. An order goes all the way
+through, and everything on Tuesday's list is tested.
+
+- **An inbox alone isn't enough for the two answers.** Payments and Stock often answer in the same moment. Handled side by
+  side, each answer finds the other one missing, and nobody confirms the order. So a service handles one message at a time
+  for each order, with a PostgreSQL advisory lock that goes away by itself if the process dies.
+- **Money can be taken without a trace in our own database.** A copy charges the card and is killed. The broker keeps its
+  message locked for 30 seconds, and meanwhile the order can be cancelled for lack of stock. Payments then hears of the
+  cancellation first and has nothing on record to give back. So when `order.placed` finally arrives for a cancelled order,
+  it asks the provider to give back whatever was taken, which is usually nothing.
+- **A message without an amount used to be a message about 0.00.** That is the default when .NET reads JSON. Now a missing
+  field makes the message unreadable, and it goes to the page at once, because trying again can't help.
+- **Service Bus gives a returned message straight back,** so five tries would be over in a moment. The worker holds on to
+  the message between tries instead: 1, 5, 15 and 40 seconds.
+- **"Send all again" could have gone on for ever.** A message nobody can read is back on the page a moment after it was sent,
+  and the loop would have picked it up again. Now each message goes once per click.
+- **One failure I couldn't repeat.** In one run the emulator said that the lock on a failed message was gone, right after
+  handing it over. I tried 85 more rounds, 30 of them with the machine under load, and it never came back. Losing a lock is normal
+  on a real broker too, so the page now carries on when it happens: the message was already sent, and the worst that
+  can follow is one more copy, which is dropped.
+- **I broke the code on purpose in 21 ways.** The tests caught 20. An unreadable message was still put aside in the end, but
+  only after four tries, and the test let that pass. Another test turned out to prove nothing: it was supposed to show the
+  lock on an order, and it passed without the lock, because its own pause stopped the second message. Both are fixed.
