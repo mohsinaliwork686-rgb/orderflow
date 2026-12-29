@@ -4,8 +4,19 @@ public enum OrderStatus
 {
     /// <summary>Accepted, and waiting to hear from Payments and Stock.</summary>
     Pending,
+    /// <summary>The money is taken and the stock put aside.</summary>
     Confirmed,
+
+    /// <summary>One of the two said no.</summary>
     Cancelled,
+}
+
+/// <summary>What Payments or Stock said about an order.</summary>
+public enum Answer
+{
+    Waiting,
+    Yes,
+    No,
 }
 
 public sealed class Order
@@ -16,9 +27,19 @@ public sealed class Order
 
     public OrderStatus Status { get; private set; }
 
+    public Answer Payment { get; private set; }
+
+    public Answer Stock { get; private set; }
+
+    /// <summary>What the first side to say no gave as its reason.</summary>
+    public string? CancelReason { get; private set; }
+
     public long TotalCents { get; private set; }
 
     public DateTimeOffset PlacedAt { get; private set; }
+
+    /// <summary>When it was confirmed or cancelled.</summary>
+    public DateTimeOffset? SettledAt { get; private set; }
 
     /// <summary>What the customer's side sent to mark this one order, however often it asks for it.</summary>
     public string IdempotencyKey { get; private set; } = "";
@@ -41,6 +62,52 @@ public sealed class Order
         order._lines.AddRange(basket.Select((item, index) => new OrderLine(index + 1, item.Product.Sku, item.Quantity, item.Product.PriceCents)));
         order.TotalCents = order._lines.Sum(line => line.Quantity * line.UnitPriceCents);
         return order;
+    }
+
+    public void PaymentTaken(DateTimeOffset now)
+    {
+        Payment = Answer.Yes;
+        ConfirmIfBothSaidYes(now);
+    }
+
+    public void StockReserved(DateTimeOffset now)
+    {
+        Stock = Answer.Yes;
+        ConfirmIfBothSaidYes(now);
+    }
+
+    /// <summary>True if this is what cancelled the order, and so the other side has to hear about it.</summary>
+    public bool PaymentDeclined(string reason, DateTimeOffset now)
+    {
+        Payment = Answer.No;
+        return Cancel($"payment declined: {reason}", now);
+    }
+
+    /// <inheritdoc cref="PaymentDeclined"/>
+    public bool StockRejected(string reason, DateTimeOffset now)
+    {
+        Stock = Answer.No;
+        return Cancel(reason, now);
+    }
+
+    private void ConfirmIfBothSaidYes(DateTimeOffset now)
+    {
+        if (Payment == Answer.Yes && Stock == Answer.Yes)
+        {
+            (Status, SettledAt) = (OrderStatus.Confirmed, now);
+        }
+    }
+
+    private bool Cancel(string reason, DateTimeOffset now)
+    {
+        if (Status == OrderStatus.Cancelled)
+        {
+            // The other side said no first, and has nothing to undo.
+            return false;
+        }
+
+        (Status, CancelReason, SettledAt) = (OrderStatus.Cancelled, reason, now);
+        return true;
     }
 }
 

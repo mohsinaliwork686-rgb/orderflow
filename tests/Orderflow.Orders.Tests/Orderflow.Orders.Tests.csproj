@@ -11,13 +11,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
-    <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Orderflow.Orders\Orderflow.Orders.csproj" />
+    <ProjectReference Include="..\Orderflow.Testing\Orderflow.Testing.csproj" />
   </ItemGroup>
 
 </Project>

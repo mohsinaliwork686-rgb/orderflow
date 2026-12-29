@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 
+using Orderflow.Messaging.Inbox;
 using Orderflow.Messaging.Outbox;
 
 namespace Orderflow.Orders.Data;
 
-public sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbContext(options), IOutboxContext
+public sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options) : DbContext(options), IInboxContext, IOutboxContext
 {
     public const string IdempotencyIndex = "ix_orders_idempotency_key";
 
@@ -12,15 +13,20 @@ public sealed class OrdersDbContext(DbContextOptions<OrdersDbContext> options) :
 
     public DbSet<Product> Products => Set<Product>();
 
+    public DbSet<InboxMessage> Inbox => Set<InboxMessage>();
+
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.AddOutbox();
+        modelBuilder.AddInbox().AddOutbox();
 
         modelBuilder.Entity<Order>(order =>
         {
             order.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
+            order.Property(o => o.Payment).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Answer.Waiting);
+            order.Property(o => o.Stock).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Answer.Waiting);
+            order.Property(o => o.CancelReason).HasMaxLength(4000);
             order.Property(o => o.IdempotencyKey).HasMaxLength(255);
             order.Property(o => o.BasketHash).HasMaxLength(64);
 

@@ -10,11 +10,14 @@ public sealed record PlaceOrderRequest(IReadOnlyList<BasketLine?>? Lines);
 
 public sealed record BasketLine(string Sku, int Quantity);
 
-public sealed record OrderResponse(Guid Id, string Status, long TotalCents, DateTimeOffset PlacedAt, IReadOnlyList<OrderLineResponse> Lines)
+/// <param name="CancelReason">Null unless the order was cancelled.</param>
+public sealed record OrderResponse(
+    Guid Id, string Status, string? CancelReason, long TotalCents, DateTimeOffset PlacedAt, IReadOnlyList<OrderLineResponse> Lines)
 {
     public static OrderResponse From(Order order) => new(
         order.Id,
         order.Status.ToString().ToLowerInvariant(),
+        order.CancelReason,
         order.TotalCents,
         order.PlacedAt,
         [.. order.Lines.OrderBy(l => l.Number).Select(l => new OrderLineResponse(l.Sku, l.Quantity, l.UnitPriceCents))]);
