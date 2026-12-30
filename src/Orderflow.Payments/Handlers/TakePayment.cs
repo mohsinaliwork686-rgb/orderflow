@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+
 using Orderflow.Messaging.Contracts;
 using Orderflow.Messaging.Inbox;
 using Orderflow.Messaging.Outbox;
@@ -6,7 +8,8 @@ using Orderflow.Payments.Provider;
 
 namespace Orderflow.Payments.Handlers;
 
-public sealed class TakePayment(PaymentsDbContext db, IPaymentProvider provider, TimeProvider clock) : IMessageHandler<OrderPlaced>
+public sealed class TakePayment(PaymentsDbContext db, IPaymentProvider provider, TimeProvider clock, IOptions<ProviderOptions> options)
+    : IMessageHandler<OrderPlaced>
 {
     public async Task HandleAsync(OrderPlaced message, CancellationToken cancellationToken)
     {
@@ -20,7 +23,8 @@ public sealed class TakePayment(PaymentsDbContext db, IPaymentProvider provider,
 
         // If this process dies after the charge and before the save, the message comes again, and the same key gets the
         // same answer without a second charge.
-        var answer = await provider.ChargeAsync(message.OrderId.ToString(), message.OrderId, message.TotalCents, cancellationToken);
+        var key = options.Value.SendKey ? message.OrderId.ToString() : null;
+        var answer = await provider.ChargeAsync(key, message.OrderId, message.TotalCents, cancellationToken);
 
         var now = clock.GetUtcNow();
         if (answer.DeclineReason is { } reason)

@@ -1,0 +1,27 @@
+# Added to the compose.yaml above by the crash test. The provider answers as slowly as a real one, so there are always
+# payments halfway when a service is killed, and the test can read the databases.
+
+x-no-tracing: &no-tracing
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+
+services:
+  payments:
+    environment:
+      <<: *no-tracing
+      Provider__AnswerTime: "00:00:00.300"
+      Provider__SendKey: "${SAFEGUARDS:-true}"
+      Inbox__DropRepeats: "${SAFEGUARDS:-true}"
+
+  orders:
+    environment:
+      <<: *no-tracing
+      Inbox__DropRepeats: "${SAFEGUARDS:-true}"
+
+  stock:
+    environment:
+      <<: *no-tracing
+      Inbox__DropRepeats: "${SAFEGUARDS:-true}"
+
+  postgres:
+    ports:
+      - "127.0.0.1:5094:5432"

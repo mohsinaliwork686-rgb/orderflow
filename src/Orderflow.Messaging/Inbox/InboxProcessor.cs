@@ -44,7 +44,7 @@ public sealed class InboxProcessor<TContext>(
             ON CONFLICT (id) DO NOTHING
             """,
             cancellationToken);
-        if (isNew == 0)
+        if (isNew == 0 && options.Value.DropRepeats)
         {
             return InboxResult.Repeated;
         }

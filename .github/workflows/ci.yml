@@ -24,6 +24,7 @@ jobs:
       - run: dotnet test --project tests/Orderflow.Orders.Tests --configuration Release --no-build
       - run: dotnet test --project tests/Orderflow.Payments.Tests --configuration Release --no-build
       - run: dotnet test --project tests/Orderflow.Stock.Tests --configuration Release --no-build
+      - run: dotnet test --project tests/Orderflow.Chaos.Tests --configuration Release --no-build
 
   broker:
     name: test on the service bus emulator
@@ -44,3 +45,21 @@ jobs:
       - run: scripts/three-orders.sh
       - run: docker compose logs orders payments stock dead-letters servicebus
         if: failure()
+
+  crash:
+    name: kill services at random and count (${{ matrix.run }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - run: with the safeguards
+            arguments: --seconds 45
+          - run: without them, so it has to find doubled orders
+            arguments: --seconds 45 --control
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet run --project chaos --configuration Release -- ${{ matrix.arguments }}

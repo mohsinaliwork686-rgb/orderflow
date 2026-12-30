@@ -8,6 +8,7 @@ using Orderflow.Payments.Provider;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddTracing("payments");
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDatabase<PaymentsDbContext>("Payments");
 builder.Services.AddOutbox<PaymentsDbContext>(builder.Configuration);
@@ -18,6 +19,7 @@ builder.Services.AddInbox<PaymentsDbContext>(builder.Configuration, "payments", 
 // The outside company that moves the money. It has a database of its own, which this service never looks into.
 builder.Services.AddDatabase<LedgerDbContext>("Provider");
 builder.Services.AddSingleton<IPaymentProvider, FakePaymentProvider>();
+builder.Services.Configure<ProviderOptions>(builder.Configuration.GetSection(ProviderOptions.Section));
 
 builder.Services.AddProblemDetails();
 
