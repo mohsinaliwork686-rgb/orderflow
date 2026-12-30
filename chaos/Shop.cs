@@ -10,6 +10,8 @@ namespace Orderflow.Chaos;
 /// </summary>
 public sealed class Shop(HttpClient orders, int seed)
 {
+    public const string WarmUpKey = "warm-up";
+
     private static readonly string[] _products =
         ["BEANS-DARK", "BEANS-LIGHT", "FILTER-100", "MUG-BLUE", "MUG-WHITE", "POT-GLASS", "PRESS-1L", "SCALE-POCKET", "TEA-BLACK", "TEA-GREEN"];
 
@@ -31,6 +33,26 @@ public sealed class Shop(HttpClient orders, int seed)
 
     /// <summary>Customers who never got a yes. Nobody promised them anything, so these aren't lost orders.</summary>
     public int GaveUp => _gaveUp;
+
+    /// <summary>
+    /// Sends one order all the way through before the shop opens. The services answer long before the broker is awake, and
+    /// the orders that pile up until then would hit its speed limit all at once.
+    /// </summary>
+    public async Task WarmUpAsync()
+    {
+        await OrderAsync(WarmUpKey, [new("TEA-GREEN", 1)]);
+        var id = _accepted.Single().OrderId;
+        var giveUpAt = DateTime.UtcNow + _patience;
+        while ((await orders.GetFromJsonAsync<OrderAnswer>($"/orders/{id}"))?.Status is not "confirmed")
+        {
+            if (DateTime.UtcNow > giveUpAt)
+            {
+                throw new TimeoutException("The first order never came through.");
+            }
+
+            await Task.Delay(500);
+        }
+    }
 
     public async Task OpenAsync(TimeSpan duration, int rate)
     {
@@ -107,7 +129,7 @@ public sealed class Shop(HttpClient orders, int seed)
 
     private sealed record Line(string Sku, int Quantity);
 
-    private sealed record OrderAnswer(Guid Id);
+    private sealed record OrderAnswer(Guid Id, string Status);
 }
 
 public sealed record Accepted(string Key, Guid OrderId);

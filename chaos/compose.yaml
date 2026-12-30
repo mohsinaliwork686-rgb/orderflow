@@ -8,7 +8,7 @@ services:
   payments:
     environment:
       <<: *no-tracing
-      Provider__AnswerTime: "00:00:00.300"
+      Provider__AnswerTime: "00:00:01"
       Provider__SendKey: "${SAFEGUARDS:-true}"
       Inbox__DropRepeats: "${SAFEGUARDS:-true}"
 

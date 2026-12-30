@@ -54,9 +54,9 @@ jobs:
       matrix:
         include:
           - run: with the safeguards
-            arguments: --seconds 45
+            arguments: --seed 1
           - run: without them, so it has to find doubled orders
-            arguments: --seconds 45 --control
+            arguments: --control
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6

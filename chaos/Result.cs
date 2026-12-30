@@ -28,7 +28,8 @@ public sealed record Result(
 
     public static Result From(Options options, Shop shop, Killer killer, Books books, Findings findings)
     {
-        var times = books.Orders
+        var orders = books.Orders.Where(order => order.Key != Shop.WarmUpKey).ToList();
+        var times = orders
             .Where(order => order.SettledAt is not null)
             .Select(order => (long)(order.SettledAt!.Value - order.PlacedAt).TotalMilliseconds)
             .Order()
@@ -36,9 +37,9 @@ public sealed record Result(
         return new Result(
             options.Seed,
             options.Safeguards,
-            books.Orders.Count,
-            books.Orders.Count(order => order.Status == "Confirmed"),
-            books.Orders.Count(order => order.Status == "Cancelled"),
+            orders.Count,
+            orders.Count(order => order.Status == "Confirmed"),
+            orders.Count(order => order.Status == "Cancelled"),
             killer.Kills,
             shop.RepeatedRequests,
             shop.LostAnswers,

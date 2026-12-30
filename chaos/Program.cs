@@ -25,6 +25,7 @@ var shelf = await Books.ReadShelfAsync();
 
 var shop = new Shop(http, options.Seed);
 var killer = new Killer(compose, options.Seed);
+await shop.WarmUpAsync();
 using var closing = new CancellationTokenSource();
 Say($"{options.Rate} orders a second for {options.Seconds} seconds{(options.Kill ? ", and a kill every few seconds" : "")}");
 var kills = options.Kill ? killer.RunAsync(closing.Token) : Task.CompletedTask;
