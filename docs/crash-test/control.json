@@ -1,0 +1,20 @@
+{
+  "seed": 1,
+  "safeguards": false,
+  "orders": 300,
+  "confirmed": 229,
+  "cancelled": 71,
+  "kills": {
+    "orders": 8,
+    "payments": 8,
+    "stock": 8
+  },
+  "repeatedRequests": 272,
+  "lostAnswers": 0,
+  "gaveUp": 0,
+  "lost": 0,
+  "doubled": 24,
+  "wrong": 0,
+  "medianMs": 5140,
+  "p95Ms": 32251
+}

@@ -7,8 +7,10 @@
 **An order backend that doesn't lose or double an order when a service dies halfway.** Three small .NET services take
 the order, the payment and the stock, and talk through Azure Service Bus.
 
-> **Status: in progress.** Day 2 of 4: an order now goes all the way through payment and stock, and back if one of them says
-> no. Next is a test that kills services at random and counts what was lost or doubled. See the
+**Result:** I placed 900 orders while a service was killed every four seconds or so, 73 times in all. None was lost, charged twice
+or left half done. The same test with the safeguards switched off found 24 orders charged more than once.
+
+> **Status: in progress.** Day 3 of 4: the crash test and tracing are done. Next is Azure. See the
 > [implementation plan](docs/IMPLEMENTATION_PLAN.md).
 
 ## The problem
@@ -47,6 +49,37 @@ taken. If a copy had already taken it and was killed before it could save that, 
 **Any number of copies can run.** Each takes its own batch from the outbox with `FOR UPDATE SKIP LOCKED`, and only one
 message about the same order is handled at a time.
 
+## Killing it at random
+
+`chaos/` places three orders a second and kills Orders, Payments and Stock in random order with `docker kill`, which gives a
+process no chance to finish anything. Afterwards it reads all four databases and compares every order with the
+payment provider's own books and with the shelf.
+
+| Run | Kills | Orders | Lost | Doubled | Wrong | Median | 95th percentile |
+|---|---|---|---|---|---|---|---|
+| Nothing killed | 0 | 300 | 0 | 0 | 0 | 1.1 s | 1.1 s |
+| Killing, seed 1 | 24 | 300 | 0 | 0 | 0 | 4.8 s | 32.2 s |
+| Killing, seed 2 | 25 | 300 | 0 | 0 | 0 | 5.2 s | 34.3 s |
+| Killing, seed 3 | 24 | 300 | 0 | 0 | 0 | 4.2 s | 33.6 s |
+| Killing, safeguards off | 24 | 300 | 0 | 24 | 0 | 5.1 s | 32.3 s |
+
+*Lost* is an order that was accepted and never got its answer. *Doubled* was charged twice, or one key became two orders. *Wrong* is an
+order that was cancelled and kept the money or the stock, or a product whose count doesn't add up.
+
+- **The last row is there to prove that the test can fail.** It switches off the inbox and the provider's idempotency key.
+- **An order takes about a second when nothing breaks,** and that is the pretend payment provider, which takes one second to answer.
+- **The slow ones wait for the broker.** It keeps a message for the reader that took it, and hands it to another one only after 30
+  seconds.
+
+The broker itself is never killed. The emulator forgets everything when it restarts, so that would test the emulator.
+
+## One order, one trace
+
+A trace is saved with each message in the outbox, so it survives the wait there, and a crash too. In Jaeger you see an order go
+through all three services:
+
+![One order in Jaeger: the request to Orders, then Payments and Stock handling it, then Orders again for each answer](docs/images/trace.png)
+
 ## When a message keeps failing
 
 It is tried five times in about a minute, and then put aside with the reason. Everything else carries on. A small page shows
@@ -82,8 +115,9 @@ curl -i localhost:5090/orders -H "Idempotency-Key: basket-81" -H "Content-Type: 
 | `localhost:5091` | The page for failed messages |
 | `localhost:5092` | Payments: `/payments/{orderId}` |
 | `localhost:5093` | Stock: `/stock` |
+| `localhost:16686` | Jaeger, with a trace for every order |
 
-The page for failed messages has no sign-in, so it is only open to your own machine.
+The page for failed messages and Jaeger have no sign-in, so they are only open to your own machine.
 
 ## Tests
 
@@ -95,6 +129,13 @@ dotnet test --solution Orderflow.slnx
 
 They run on a real PostgreSQL and on the real emulator, both started by Testcontainers, because locks and transactions
 are what is being tested.
+
+The crash test takes about three minutes and uses the same ports as `docker compose up`, so stop that one first:
+
+```bash
+dotnet run --project chaos -- --seconds 100 --seed 1
+dotnet run --project chaos -- --seconds 100 --seed 1 --control   # safeguards off: it has to find doubled orders
+```
 
 ## Licence
 

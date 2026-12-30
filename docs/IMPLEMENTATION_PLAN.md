@@ -190,9 +190,9 @@ emulator, no mocked database and no in-memory one, because locks and transaction
 
 ### Done means
 
-- [ ] Zero lost, zero doubled and zero wrong in the crash test, and a control run that does find doubled orders
+- [x] Zero lost, zero doubled and zero wrong in the crash test, and a control run that does find doubled orders
 - [ ] `docker compose up` runs everything on a clean machine
-- [ ] CI green: formatting, build, every test, the emulator tests, the images
+- [x] CI green: formatting, build, every test, the emulator tests, the images
 - [ ] `bicep build` passes in CI
 - [ ] README with the problem, a real result, how to run it, and the non-goals
 
@@ -238,3 +238,21 @@ through, and everything on Tuesday's list is tested.
 - **I broke the code on purpose in 21 ways.** The tests caught 20. An unreadable message was still put aside in the end, but
   only after four tries, and the test let that pass. Another test turned out to prove nothing: it was supposed to show the
   lock on an order, and it passed without the lock, because its own pause stopped the second message. Both are fixed.
+
+**Wednesday 30 December.** The crash test and tracing are done. The numbers are in the README, and the saved results in
+[`docs/crash-test`](crash-test).
+
+- **Monday's limit for the emulator was ten times too high.** At 10 orders a second, with nothing being killed, the emulator
+  throttled and the median order took 24 seconds. Then I sent it nothing but single messages, at five speeds from 60 to 400 a
+  second. It refused after 501 to 952 of them, never earlier, and the fastest and one of the slower runs both stopped at 501. By Azure's rules
+  such a send costs two credits, so this looks like 1,000 credits in about ten seconds, where Azure's Standard tier allows
+  that every second. I found nothing written about it. It makes about 7 orders a second on the emulator, and the crash test places 3.
+- **The first version measured the start and not the crashes.** It opened the shop as soon as the services answered, 15 seconds
+  before the broker was awake. The orders that had piled up then hit the limit all at once. Now one order has to go all the
+  way through first.
+- **Random kills missed the service that matters.** In the first run, Payments was killed once and the other two 13 times. Now
+  every service gets its turn, in random order, before one is killed again.
+- **Without the safeguards, a retry makes it worse.** Most of the 24 in the control run were charged twice: Payments was killed after
+  the charge and before it could save. But in an early run, ten orders were charged six times. Their payment was already
+  saved when the message came again, so saving it a second time failed. A failure is tried five times, and each try charged the card again.
+- **I broke the audit in 12 ways and the tracing in 5.** The tests caught all of them.
