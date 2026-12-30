@@ -36,11 +36,20 @@ public sealed class ServiceBusPublisher(ServiceBusClient client) : IMessagePubli
         }
     }
 
-    public static ServiceBusMessage ToServiceBus(OutboxMessage message) => new(message.Body)
+    public static ServiceBusMessage ToServiceBus(OutboxMessage message)
     {
-        MessageId = message.Id.ToString(),
-        Subject = message.Type,
-        CorrelationId = message.OrderId.ToString(),
-        ContentType = "application/json",
-    };
+        var sent = new ServiceBusMessage(message.Body)
+        {
+            MessageId = message.Id.ToString(),
+            Subject = message.Type,
+            CorrelationId = message.OrderId.ToString(),
+            ContentType = "application/json",
+        };
+        if (message.TraceParent is { } trace)
+        {
+            sent.ApplicationProperties[Tracing.Property] = trace;
+        }
+
+        return sent;
+    }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 using Orderflow.Messaging.Contracts;
@@ -46,5 +47,23 @@ public sealed class OutboxMessageTests
         Assert.Equal(_placed.OrderId.ToString(), sent.CorrelationId);
         Assert.Equal("application/json", sent.ContentType);
         Assert.Equal(message.Body, sent.Body.ToString());
+    }
+
+    [Fact]
+    public void It_takes_the_trace_it_was_saved_in_along_to_the_broker()
+    {
+        using var request = new Activity("a request").SetIdFormat(ActivityIdFormat.W3C).Start();
+        var message = OutboxMessage.From(_placed, DateTimeOffset.UtcNow);
+        request.Stop();
+
+        Assert.Equal(request.Id, ServiceBusPublisher.ToServiceBus(message).ApplicationProperties[Tracing.Property]);
+    }
+
+    [Fact]
+    public void Without_a_trace_it_takes_none_along()
+    {
+        Activity.Current = null;
+
+        Assert.Empty(ServiceBusPublisher.ToServiceBus(OutboxMessage.From(_placed, DateTimeOffset.UtcNow)).ApplicationProperties);
     }
 }

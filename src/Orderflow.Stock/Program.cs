@@ -7,6 +7,7 @@ using Orderflow.Stock.Handlers;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddTracing("stock");
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDatabase<StockDbContext>("Stock");
 builder.Services.AddOutbox<StockDbContext>(builder.Configuration);

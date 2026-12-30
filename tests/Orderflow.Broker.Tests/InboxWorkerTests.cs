@@ -67,6 +67,30 @@ public sealed partial class InboxWorkerTests(EmulatorFixture emulator, PostgresF
     }
 
     [Fact]
+    public async Task Handling_a_message_joins_the_trace_that_sent_it_and_passes_it_on()
+    {
+        using var recorder = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == Tracing.SourceName,
+            Sample = (ref _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(recorder);
+        await using var service = await NewServiceAsync();
+        await service.StartAsync();
+        using var request = new Activity("a request").SetIdFormat(ActivityIdFormat.W3C).Start();
+        var message = Paid(_order);
+        request.Stop();
+
+        await SendAsync(message);
+
+        await Wait.UntilAsync("handled", async () => (await service.NotesAsync(_order)).Count == 1);
+        await using var db = service.Db();
+        var next = await db.Outbox.SingleAsync(m => m.OrderId == _order, Cancel);
+        Assert.StartsWith($"00-{request.TraceId}-", next.TraceParent);
+        Assert.NotEqual(message.TraceParent, next.TraceParent);
+    }
+
+    [Fact]
     public async Task A_message_that_fails_a_few_times_gets_through_by_itself()
     {
         await using var service = await NewServiceAsync();

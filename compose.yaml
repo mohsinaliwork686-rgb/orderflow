@@ -9,9 +9,11 @@ x-service: &service
     postgres:
       condition: service_healthy
 
+# PostgreSQL allows 100 connections. Left alone, each of the four pools below could take all of them.
 x-settings: &settings
   ConnectionStrings__ServiceBus: "Endpoint=sb://servicebus;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
   Database__MigrateOnStartup: "true"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4317"
 
 services:
   orders:
@@ -21,7 +23,7 @@ services:
       target: orders
     environment:
       <<: *settings
-      ConnectionStrings__Orders: "Host=postgres;Database=orders;Username=orderflow;Password=orderflow"
+      ConnectionStrings__Orders: "Host=postgres;Database=orders;Username=orderflow;Password=orderflow;Maximum Pool Size=20"
     ports:
       - "5090:8080"
 
@@ -32,8 +34,8 @@ services:
       target: payments
     environment:
       <<: *settings
-      ConnectionStrings__Payments: "Host=postgres;Database=payments;Username=orderflow;Password=orderflow"
-      ConnectionStrings__Provider: "Host=postgres;Database=payment_provider;Username=orderflow;Password=orderflow"
+      ConnectionStrings__Payments: "Host=postgres;Database=payments;Username=orderflow;Password=orderflow;Maximum Pool Size=20"
+      ConnectionStrings__Provider: "Host=postgres;Database=payment_provider;Username=orderflow;Password=orderflow;Maximum Pool Size=20"
     ports:
       - "5092:8080"
 
@@ -44,7 +46,7 @@ services:
       target: stock
     environment:
       <<: *settings
-      ConnectionStrings__Stock: "Host=postgres;Database=stock;Username=orderflow;Password=orderflow"
+      ConnectionStrings__Stock: "Host=postgres;Database=stock;Username=orderflow;Password=orderflow;Maximum Pool Size=20"
     ports:
       - "5093:8080"
 
@@ -57,6 +59,12 @@ services:
       <<: *settings
     ports:
       - "127.0.0.1:5091:8080"
+
+  # Every order as one trace through all the services. It keeps them in memory only.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "127.0.0.1:16686:16686"
 
   postgres:
     image: postgres:17-alpine

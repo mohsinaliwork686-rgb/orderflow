@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Azure.Messaging.ServiceBus;
 
 using Microsoft.EntityFrameworkCore;
@@ -78,6 +80,7 @@ public sealed partial class InboxWorker<TContext>(
     private async Task HandleAsync(ProcessMessageEventArgs args)
     {
         var message = args.Message;
+        using var activity = Tracing.StartHandling(message);
         try
         {
             if (!Guid.TryParse(message.MessageId, out var id))
@@ -85,7 +88,8 @@ public sealed partial class InboxWorker<TContext>(
                 throw new UnreadableMessageException($"The message id \"{message.MessageId}\" isn't one of ours.");
             }
 
-            await inbox.ProcessAsync(new IncomingMessage(id, message.Subject ?? "", message.Body.ToString()), args.CancellationToken);
+            var result = await inbox.ProcessAsync(new IncomingMessage(id, message.Subject ?? "", message.Body.ToString()), args.CancellationToken);
+            activity?.SetTag("inbox.result", result.ToString().ToLowerInvariant());
         }
         catch (OperationCanceledException) when (args.CancellationToken.IsCancellationRequested)
         {
@@ -95,12 +99,16 @@ public sealed partial class InboxWorker<TContext>(
         }
         catch (UnreadableMessageException error)
         {
+            activity?.SetStatus(ActivityStatusCode.Error, error.Message);
             LogDeadLettered(log, message.Subject, message.MessageId, 1, error.Message);
             await args.DeadLetterMessageAsync(message, "unreadable", error.Message, CancellationToken.None);
             return;
         }
         catch (Exception error)
         {
+            // The wait before the next try isn't part of this one.
+            activity?.SetStatus(ActivityStatusCode.Error, error.Message);
+            activity?.Stop();
             await TryAgainLaterAsync(args, error);
             return;
         }

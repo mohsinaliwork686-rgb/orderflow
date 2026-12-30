@@ -29,6 +29,9 @@ public sealed class OutboxMessage
 
     public DateTimeOffset? SentAt { get; private set; }
 
+    /// <summary>The trace that saved this message, so whoever handles it can join the same one.</summary>
+    public string? TraceParent { get; private set; }
+
     public static OutboxMessage From<TMessage>(TMessage message, DateTimeOffset now)
         where TMessage : IMessage => new()
         {
@@ -38,6 +41,7 @@ public sealed class OutboxMessage
             OrderId = message.OrderId,
             Body = JsonSerializer.Serialize(message, MessageJson.Options),
             CreatedAt = now,
+            TraceParent = Tracing.Current,
         };
 
     public void MarkSent(DateTimeOffset now) => SentAt = now;
@@ -63,6 +67,7 @@ public static class OutboxModel
             message.Property(m => m.Topic).HasMaxLength(100);
             message.Property(m => m.Type).HasMaxLength(100);
             message.Property(m => m.Body).HasColumnType("jsonb");
+            message.Property(m => m.TraceParent).HasMaxLength(55);
 
             // What the worker asks for on every pass. Sent messages drop out of it, so it stays small.
             message.HasIndex(m => m.Sequence).HasFilter("sent_at IS NULL").HasDatabaseName("ix_outbox_messages_unsent");

@@ -6,6 +6,7 @@ using Orderflow.Orders.Handlers;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddTracing("orders");
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDatabase<OrdersDbContext>("Orders");
 builder.Services.AddOutbox<OrdersDbContext>(builder.Configuration);
