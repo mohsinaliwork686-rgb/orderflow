@@ -193,8 +193,9 @@ emulator, no mocked database and no in-memory one, because locks and transaction
 - [x] Zero lost, zero doubled and zero wrong in the crash test, and a control run that does find doubled orders
 - [ ] `docker compose up` runs everything on a clean machine
 - [x] CI green: formatting, build, every test, the emulator tests, the images
-- [ ] `bicep build` passes in CI
-- [ ] README with the problem, a real result, how to run it, and the non-goals
+- [x] `bicep build` passes in CI
+- [x] README with the problem, a real result, how to run it, and the non-goals
+- [ ] Deployed once, with the three orders placed there
 
 ## 11. What changed, day by day
 
@@ -256,3 +257,20 @@ through, and everything on Tuesday's list is tested.
   the charge and before it could save. But in an early run, ten orders were charged six times. Their payment was already
   saved when the message came again, so saving it a second time failed. A failure is tried five times, and each try charged the card again.
 - **I broke the audit in 12 ways and the tracing in 5.** The tests caught all of them.
+
+**Thursday 31 December.** The Azure part is written, and CI compiles it. It hasn't been deployed yet.
+
+- **Two copies can't start together on an empty server.** In Docker I started two copies of each service at the same moment, three
+  times. In one round, all three services lost a copy: both had created the same database, or run the same migration. EF Core
+  has a lock of its own for migrations, but it prevented neither. Now a service takes a PostgreSQL advisory lock first, and a test starts
+  six copies at once. Without the lock, it fails.
+- **No passwords, also not for the database.** The first plan was a password in a secret. A token from the service's own identity
+  is one small change, and the tests check it with a real PostgreSQL, which can't tell a token from a password.
+- **The services share one server, and each is an administrator there.** That is the price of making their own databases
+  when they start. A real shop would have a server for each, or make the databases beforehand.
+- **A misspelt property in Bicep is only a warning,** and would show up as a setting that silently isn't there.
+  `scripts/check-infra.sh` fails on every warning.
+- **The smallest PostgreSQL allows 35 connections.** Two copies with four pools between them get four connections for each pool, and
+  each copy handles two messages at a time instead of eight.
+- **Messages live for six days in Azure, not one hour.** An hour is the emulator's limit. It must stay below the seven days
+  that the inbox remembers a message.

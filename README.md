@@ -10,8 +10,8 @@ the order, the payment and the stock, and talk through Azure Service Bus.
 **Result:** I placed 900 orders while a service was killed every four seconds or so, 73 times in all. None was lost, charged twice
 or left half done. The same test with the safeguards switched off found 24 orders charged more than once.
 
-> **Status: in progress.** Day 3 of 4: the crash test and tracing are done. Next is Azure. See the
-> [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+> **Status:** everything runs and is tested on one machine, with Microsoft's emulator as the broker. The Azure part below
+> is written and compiles in CI, but it hasn't been deployed yet.
 
 ## The problem
 
@@ -118,6 +118,29 @@ curl -i localhost:5090/orders -H "Idempotency-Key: basket-81" -H "Content-Type: 
 | `localhost:16686` | Jaeger, with a trace for every order |
 
 The page for failed messages and Jaeger have no sign-in, so they are only open to your own machine.
+
+## Run it on Azure
+
+[`infra/`](infra) has everything as Bicep: Service Bus, a small PostgreSQL, and Container Apps with two copies of each
+service. You need an Azure subscription, and `az` and `gh` signed in:
+
+```bash
+scripts/azure-setup.sh                        # once: lets this repository's workflow deploy to one resource group
+gh workflow run azure.yml -f action=deploy    # places three orders at the end to see that it works
+gh workflow run azure.yml -f action=delete    # deletes everything again
+```
+
+- **No password anywhere.** Each service signs in to the broker and the database with an identity of its own, and the broker
+  and the database refuse passwords. GitHub signs in with a token that Azure trusts for this repository only.
+- **Each service may do little.** It sends to its own topic and reads its own subscriptions. The workflow can change
+  one resource group, and can hand out only the two roles that this takes.
+- **The topics come from the emulator's file,** [`servicebus/config.json`](servicebus/config.json), so the two can't drift apart.
+- **Only Orders can be reached from outside.** The page for failed messages opens for one address, if you give the workflow
+  yours.
+- **It costs about 25 US cents an hour** at the list prices for North Europe, so delete it when you are done.
+
+**What is missing for a real shop:** Orders has no sign-in. The three services share one small PostgreSQL server and are all
+administrators on it. The number of copies is fixed and doesn't follow the load.
 
 ## Tests
 
