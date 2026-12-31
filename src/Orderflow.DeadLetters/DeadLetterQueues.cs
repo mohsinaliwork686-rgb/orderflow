@@ -54,6 +54,7 @@ public sealed class DeadLetterQueues(ServiceBusClient client)
         await using var sender = client.CreateSender(subscription.Topic);
         var others = new List<ServiceBusReceivedMessage>();
         var sent = new HashSet<string>();
+        var notDeleted = new HashSet<long>();
         try
         {
             // A queue can't be asked for one message, so the ones in front of it are held for a moment and then let go.
@@ -61,6 +62,13 @@ public sealed class DeadLetterQueues(ServiceBusClient client)
             {
                 foreach (var message in batch)
                 {
+                    // Sent a moment ago, but the broker had taken its lock back before it was deleted. This is the second try.
+                    if (notDeleted.Remove(message.SequenceNumber))
+                    {
+                        await UnlessLockLostAsync(receiver.CompleteMessageAsync(message, CancellationToken.None));
+                        continue;
+                    }
+
                     // A message that nobody can read is back here a moment after it was sent. Once is enough.
                     if ((number is not null && message.SequenceNumber != number) || !sent.Add(message.MessageId))
                     {
@@ -70,10 +78,13 @@ public sealed class DeadLetterQueues(ServiceBusClient client)
 
                     // Send first, then delete. If this stops in between, the message is sent twice, and not lost.
                     await sender.SendMessageAsync(new ServiceBusMessage(message), cancellationToken);
-                    await UnlessLockLostAsync(receiver.CompleteMessageAsync(message, CancellationToken.None));
+                    if (!await UnlessLockLostAsync(receiver.CompleteMessageAsync(message, CancellationToken.None)))
+                    {
+                        notDeleted.Add(message.SequenceNumber);
+                    }
                 }
 
-                if (number is not null && sent.Count > 0)
+                if (number is not null && sent.Count > 0 && notDeleted.Count == 0)
                 {
                     break;
                 }
@@ -91,17 +102,20 @@ public sealed class DeadLetterQueues(ServiceBusClient client)
     }
 
     /// <summary>
-    /// The broker takes its lock back after 30 seconds, or when it moves the queue to another machine. Then the message
-    /// stays on the page, although it was sent. That does no harm: if it is sent once more, the copy is dropped.
+    /// The broker takes its lock back after 30 seconds, or when it moves the queue to another machine. If that happens twice,
+    /// the message stays on the page, although it was sent. That does no harm: if it is sent once more, the copy is dropped.
     /// </summary>
-    private static async Task UnlessLockLostAsync(Task settling)
+    /// <returns>False if the lock was lost.</returns>
+    private static async Task<bool> UnlessLockLostAsync(Task settling)
     {
         try
         {
             await settling;
+            return true;
         }
         catch (ServiceBusException error) when (error.Reason == ServiceBusFailureReason.MessageLockLost)
         {
+            return false;
         }
     }
 }
