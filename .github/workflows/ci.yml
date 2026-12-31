@@ -63,3 +63,33 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet run --project chaos --configuration Release -- ${{ matrix.arguments }}
+
+  infra:
+    name: compile the bicep files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: install bicep 0.50.24
+        run: |
+          curl --silent --show-error --fail --location --output /tmp/bicep \
+            https://github.com/Azure/bicep/releases/download/v0.50.24/bicep-linux-x64
+          sudo install /tmp/bicep /usr/local/bin/bicep
+      - run: scripts/check-infra.sh
+
+  images:
+    name: publish the images
+    if: github.ref == 'refs/heads/main'
+    needs: [test, broker, compose, crash, infra]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "${{ github.token }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - run: |
+          for service in orders payments stock dead-letters; do
+            image=ghcr.io/$GITHUB_REPOSITORY/$service:$GITHUB_SHA
+            docker build --target "$service" --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" --tag "$image" .
+            docker push "$image"
+          done

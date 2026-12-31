@@ -1,0 +1,58 @@
+# Only ever started by hand, because what it makes costs money for every hour it is up.
+name: azure
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Deploy this commit, or delete everything
+        type: choice
+        options: [deploy, delete]
+      admin_address:
+        description: Your IP address, to open the page for failed messages (optional)
+
+# No password: Azure trusts the token that GitHub gives to this environment's runs.
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: azure
+
+jobs:
+  deploy:
+    if: inputs.action == 'deploy'
+    runs-on: ubuntu-latest
+    environment:
+      name: azure
+      url: ${{ steps.stack.outputs.orders }}/products
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # A stack remembers what it made. So a part that is taken out of the Bicep file is deleted, and nothing is left behind.
+      - id: stack
+        env:
+          ADMIN_ADDRESS: ${{ inputs.admin_address }}
+        run: |
+          orders=$(az stack group create --name orderflow --resource-group orderflow --yes \
+            --template-file infra/main.bicep --parameters commit="$GITHUB_SHA" adminAddress="$ADMIN_ADDRESS" \
+            --action-on-unmanage deleteResources --deny-settings-mode none \
+            --query outputs.ordersUrl.value --output tsv)
+          echo "orders=$orders" >> "$GITHUB_OUTPUT"
+      - run: scripts/three-orders.sh "${{ steps.stack.outputs.orders }}"
+
+  delete:
+    if: inputs.action == 'delete'
+    runs-on: ubuntu-latest
+    environment: azure
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - run: az stack group delete --name orderflow --resource-group orderflow --action-on-unmanage deleteResources --yes
+      - run: az resource list --resource-group orderflow --query "[].{type:type, name:name}" --output table

@@ -3,9 +3,12 @@
 #   - one that works,
 #   - one over the card's limit, whose stock has to come back,
 #   - one for more than is in stock, whose money has to come back.
+#
+# With an address, it checks the orders service there: scripts/three-orders.sh https://orders.example.com
+# In Azure the other two can't be reached from outside, so there it only sees how each order ends.
 set -euo pipefail
 
-orders=http://localhost:5090
+orders=${1:-http://localhost:5090}
 payments=http://localhost:5092
 stock=http://localhost:5093
 
@@ -32,6 +35,18 @@ place() {
     --header "Idempotency-Key: $RANDOM-$RANDOM-$RANDOM" --header "Content-Type: application/json" \
     --data "{\"lines\":[{\"sku\":\"$1\",\"quantity\":$2}]}" | field id
 }
+
+if (($# > 0)); then
+  wait_for "$orders" is_up "$orders"
+  good=$(place MUG-BLUE 2)
+  too_expensive=$(place KETTLE-STEEL 16)
+  too_many=$(place GRINDER-HAND 12) # There were 5 to begin with, and 12 are still under the card's limit.
+  wait_for "the good order to be confirmed" order_is "$good" confirmed
+  wait_for "the order over the limit to be cancelled" order_is "$too_expensive" cancelled
+  wait_for "the order for too many to be cancelled" order_is "$too_many" cancelled
+  echo "ok: one order is confirmed, and the two that can't be are cancelled"
+  exit
+fi
 
 for service in "$orders" "$payments" "$stock"; do
   wait_for "$service" is_up "$service"
