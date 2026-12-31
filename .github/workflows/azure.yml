@@ -55,4 +55,8 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - run: az stack group delete --name orderflow --resource-group orderflow --action-on-unmanage deleteResources --yes
+      # Azure adds an alert group of its own next to the monitoring. It is free, but nothing should stay.
+      - run: |
+          az resource list --resource-group orderflow --resource-type Microsoft.Insights/actionGroups --query "[].id" --output tsv |
+            while read -r id; do az resource delete --ids "$id"; done
       - run: az resource list --resource-group orderflow --query "[].{type:type, name:name}" --output table

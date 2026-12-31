@@ -10,8 +10,8 @@ the order, the payment and the stock, and talk through Azure Service Bus.
 **Result:** I placed 900 orders while a service was killed every four seconds or so, 73 times in all. None was lost, charged twice
 or left half done. The same test with the safeguards switched off found 24 orders charged more than once.
 
-> **Status:** everything runs and is tested on one machine, with Microsoft's emulator as the broker. The Azure part below
-> is written and compiles in CI, but it hasn't been deployed yet.
+> **Status:** every change is tested with Microsoft's emulator as the broker. On 31 December 2026 it also ran on Azure, with
+> the real one, and I deleted it after [the test](#run-it-on-azure). It isn't online now.
 
 ## The problem
 
@@ -129,6 +129,15 @@ scripts/azure-setup.sh                        # once: lets this repository's wor
 gh workflow run azure.yml -f action=deploy    # places three orders at the end to see that it works
 gh workflow run azure.yml -f action=delete    # deletes everything again
 ```
+
+**It has run there once,** on 31 December 2026 ([the deployment](https://github.com/mohsinaliwork686-rgb/orderflow/actions/runs/52953730784)):
+
+- I placed 100 orders from my laptop in Pakistan. All were confirmed, half of them within 1.8 seconds. Inside Azure, an order took
+  0.2 seconds from the request until every service was done with it.
+- I placed another 100 and restarted all three services meanwhile. All were confirmed, the slowest after 2.8 seconds. This is
+  an easier test than [the crash test](#killing-it-at-random), because Azure starts the new copies before it stops the old ones.
+
+How it is set up:
 
 - **No password anywhere.** Each service signs in to the broker and the database with an identity of its own, and the broker
   and the database refuse passwords. GitHub signs in with a token that Azure trusts for this repository only.

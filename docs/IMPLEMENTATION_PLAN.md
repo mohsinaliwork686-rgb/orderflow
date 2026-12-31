@@ -258,7 +258,7 @@ through, and everything on Tuesday's list is tested.
   saved when the message came again, so saving it a second time failed. A failure is tried five times, and each try charged the card again.
 - **I broke the audit in 12 ways and the tracing in 5.** The tests caught all of them.
 
-**Thursday 31 December.** The Azure part is written, and CI compiles it. It hasn't been deployed yet.
+**Thursday 31 December.** The Azure part is written, CI compiles it, and it ran on Azure for a test.
 
 - **Two copies can't start together on an empty server.** In Docker I started two copies of each service at the same moment, three
   times. In one round, all three services lost a copy: both had created the same database, or run the same migration. EF Core
@@ -274,3 +274,9 @@ through, and everything on Tuesday's list is tested.
   each copy handles two messages at a time instead of eight.
 - **Messages live for six days in Azure, not one hour.** An hour is the emulator's limit. It must stay below the seven days
   that the inbox remembers a message.
+- **The first deployment worked, and took eleven minutes.** 200 orders on the real broker were all confirmed, 100 of them while
+  all three services were restarted. Over all 203 orders, with the three that the workflow places, half were done 0.22 seconds after
+  the request, inside Azure. Every one can be followed through all three services in one trace.
+- **A new account can't use every region.** West Europe refuses a PostgreSQL server for a free account, and North Europe allows it.
+- **A message that is sent again can stay on the page.** CI found this one: the broker had taken back its lock, so the message
+  was sent but not deleted. Now it is deleted on the second try.
