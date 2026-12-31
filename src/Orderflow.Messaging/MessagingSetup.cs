@@ -1,3 +1,5 @@
+using Azure.Core;
+using Azure.Identity;
 using Azure.Messaging.ServiceBus;
 
 using Microsoft.EntityFrameworkCore;
@@ -54,17 +56,34 @@ public static class MessagingSetup
         return services;
     }
 
-    /// <summary>One client, and so one connection, per process. It connects when it is first used, not here.</summary>
-    public static void AddServiceBus(this IServiceCollection services, IConfiguration configuration) =>
-        services.TryAddSingleton(_ => new ServiceBusClient(
-            configuration.GetConnectionString("ServiceBus")
-                ?? throw new InvalidOperationException("Set ConnectionStrings:ServiceBus to a Service Bus connection string."),
-            new ServiceBusClientOptions
+    /// <summary>
+    /// One client, and so one connection, per process. It connects when it is first used, not here. The emulator needs a
+    /// connection string. Azure needs only the namespace's address, because the service signs in with its own identity.
+    /// </summary>
+    public static void AddServiceBus(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddAzureIdentity();
+        services.TryAddSingleton(provider =>
+        {
+            var options = new ServiceBusClientOptions
             {
                 // The defaults can keep trying for minutes. The outbox tries again by itself, and holds a database
                 // transaction open meanwhile, so a send should fail soon.
                 RetryOptions = { TryTimeout = TimeSpan.FromSeconds(10), MaxRetries = 1 },
-            }));
+            };
+            return (configuration.GetConnectionString("ServiceBus"), configuration["ServiceBus:Address"]) switch
+            {
+                ({ } connectionString, _) => new ServiceBusClient(connectionString, options),
+                (_, { } address) => new ServiceBusClient(address, provider.GetRequiredService<TokenCredential>(), options),
+                _ => throw new InvalidOperationException(
+                    "Set ConnectionStrings:ServiceBus to a connection string, or ServiceBus:Address to an address like name.servicebus.windows.net."),
+            };
+        });
+    }
+
+    /// <summary>In Azure this is the service's managed identity, and on a developer's machine whoever ran "az login".</summary>
+    internal static void AddAzureIdentity(this IServiceCollection services) =>
+        services.TryAddSingleton<TokenCredential>(_ => new DefaultAzureCredential());
 }
 
 public sealed class InboxBuilder(IServiceCollection services, MessageHandlers handlers)
