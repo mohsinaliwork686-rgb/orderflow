@@ -91,5 +91,6 @@ jobs:
           for service in orders payments stock dead-letters; do
             image=ghcr.io/$GITHUB_REPOSITORY/$service:$GITHUB_SHA
             docker build --target "$service" --label org.opencontainers.image.source="https://github.com/$GITHUB_REPOSITORY" --tag "$image" .
-            docker push "$image"
+            # GitHub sometimes refuses the very first push of a new image name, and takes it a moment later.
+            docker push "$image" || { sleep 15; docker push "$image"; }
           done
